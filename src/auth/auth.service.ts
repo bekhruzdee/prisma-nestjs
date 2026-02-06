@@ -1,42 +1,69 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { UsersService } from '../users/users.service';
+import { JwtService } from '@nestjs/jwt';
+import { PrismaService } from '../prisma/prisma.service';
+import { CreateAuthDto } from './dto/create-auth.dto';
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private prisma: PrismaService,
+    private jwtService: JwtService,
+  ) {}
 
-  async register(username: string, password: string) {
-    const exists = await this.usersService.findByUsername(username);
+  async create(dto: CreateAuthDto) {
+    const exists = await this.prisma.user.findUnique({
+      where: { username: dto.username },
+    });
+
     if (exists) {
-      throw new BadRequestException('Username already exists');
+      throw new ConflictException('Username already exists');
     }
 
-    const hashed = await bcrypt.hash(password, 10);
+    await this.prisma.user.create({
+      data: {
+        username: dto.username,
+        password: await bcrypt.hash(dto.password, 10),
+        role: 'user',
+      },
+    });
 
-    const user = await this.usersService.createUser(username, hashed);
+    return { message: 'You are registered ✅' };
+  }
 
-    return {
+  async login(dto: { username: string; password: string }) {
+    const user = await this.prisma.user.findUnique({
+      where: { username: dto.username },
+    });
+
+    if (!user) throw new NotFoundException('User Not Found');
+
+    const ok = await bcrypt.compare(dto.password, user.password);
+    if (!ok) throw new NotFoundException('Password Error');
+
+    const payload = {
       id: user.id,
       username: user.username,
+      role: user.role,
+    };
+
+    return {
+      user,
+      accessToken: this.jwtService.sign(payload),
+      refreshToken: this.jwtService.sign(payload, {
+        expiresIn: '7d',
+      }),
     };
   }
 
-  async login(username: string, password: string) {
-    const user = await this.usersService.findByUsername(username);
-    if (!user) {
-      throw new BadRequestException('Invalid credentials');
-    }
-
-    const ok = await bcrypt.compare(password, user.password);
-    if (!ok) {
-      throw new BadRequestException('Invalid credentials');
-    }
-
-    return {
-      message: 'Login successful',
-      userId: user.id,
-      username: user.username,
-    };
+  async getAllMyData(payload: any) {
+    return this.prisma.user.findUnique({
+      where: { id: payload.id },
+      select: { id: true, username: true, role: true },
+    });
   }
 }

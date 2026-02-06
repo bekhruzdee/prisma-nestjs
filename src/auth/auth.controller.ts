@@ -1,4 +1,4 @@
-import { Controller, Post, Body } from '@nestjs/common';
+import { Controller, Post, Body, Get, Req, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { CreateAuthDto } from './dto/create-auth.dto';
 
@@ -8,11 +8,36 @@ export class AuthController {
 
   @Post('register')
   register(@Body() dto: CreateAuthDto) {
-    return this.authService.register(dto.username, dto.password);
+    return this.authService.create(dto);
   }
 
   @Post('login')
-  login(@Body() dto: CreateAuthDto) {
-    return this.authService.login(dto.username, dto.password);
+  login(@Body() dto: { username: string; password: string }) {
+    return this.authService.login(dto);
+  }
+
+  @Post('logout')
+  logout() {
+    return { message: 'Logout successful' };
+  }
+
+  @Get('admin-data')
+  admin(
+    @Req()
+    req: {
+      user: { sub: string; username: string; role: string };
+    },
+  ) {
+    return this.authService.getAllMyData(req.user);
+  }
+
+  @Get('student-data')
+  student(
+    @Req()
+    req: {
+      user: { sub: string; username: string; role: string };
+    },
+  ) {
+    return this.authService.getAllMyData(req.user);
   }
 }
